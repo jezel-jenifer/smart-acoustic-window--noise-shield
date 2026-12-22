@@ -1,0 +1,116 @@
+#include <ESP32Servo.h>
+
+// NoiseShield pin configuration
+const int soundSensor1 = 34;
+const int soundSensor2 = 35;
+const int servoPin = 18;
+
+// Servo motor
+Servo noiseServo;
+
+// Servo positions
+const int normalPosition = 0;
+const int alertPosition = 90;
+
+// Adjust this threshold after testing
+const int noiseThreshold = 500;
+
+// Noise detection settings
+const int sampleWindow = 50;
+const int alertDuration = 3;
+
+int highNoiseCount = 0;
+bool noiseDetected = false;
+
+// Read sound sensor peak-to-peak value
+int readNoiseLevel(int sensorPin) {
+  unsigned long startTime = millis();
+
+  int signalMin = 4095;
+  int signalMax = 0;
+
+  while (millis() - startTime < sampleWindow) {
+    int sample = analogRead(sensorPin);
+
+    if (sample < signalMin) {
+      signalMin = sample;
+    }
+
+    if (sample > signalMax) {
+      signalMax = sample;
+    }
+  }
+
+  return signalMax - signalMin;
+}
+
+void setup() {
+  Serial.begin(115200);
+
+  // Configure analog sensors
+  analogReadResolution(12);
+
+  // Initialize servo
+  noiseServo.setPeriodHertz(50);
+  noiseServo.attach(servoPin, 500, 2400);
+
+  noiseServo.write(normalPosition);
+
+  Serial.println("================================");
+  Serial.println("       NoiseShield System");
+  Serial.println("================================");
+  Serial.println("System Started Successfully");
+  Serial.println("Monitoring Hospital Noise...");
+}
+
+void loop() {
+
+  // Read both sound sensors
+  int noise1 = readNoiseLevel(soundSensor1);
+  int noise2 = readNoiseLevel(soundSensor2);
+
+  // Select the higher sensor reading
+  int noiseLevel = max(noise1, noise2);
+
+  // Display sensor readings
+  Serial.print("Sensor 1: ");
+  Serial.print(noise1);
+
+  Serial.print(" | Sensor 2: ");
+  Serial.print(noise2);
+
+  Serial.print(" | Noise Level: ");
+  Serial.println(noiseLevel);
+
+  // Check noise threshold
+  if (noiseLevel > noiseThreshold) {
+    highNoiseCount++;
+  } else {
+    highNoiseCount = 0;
+  }
+
+  // Confirm high noise for multiple readings
+  if (highNoiseCount >= alertDuration && !noiseDetected) {
+
+    noiseDetected = true;
+
+    Serial.println("WARNING: HIGH NOISE DETECTED!");
+    Serial.println("NoiseShield Alert Activated");
+
+    // Move servo to alert position
+    noiseServo.write(alertPosition);
+  }
+
+  // Return to normal when noise decreases
+  if (noiseLevel <= noiseThreshold && noiseDetected) {
+
+    noiseDetected = false;
+
+    Serial.println("Noise Level Normal");
+    Serial.println("System Reset");
+
+    noiseServo.write(normalPosition);
+  }
+
+  delay(100);
+}
